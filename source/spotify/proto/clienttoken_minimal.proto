@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package spotify.clienttoken.http.v0;
+
+import "connectivity_minimal.proto";
+
+message ClientTokenRequest {
+  ClientTokenRequestType request_type = 1;
+  ClientDataRequest client_data = 2;
+}
+
+message ClientDataRequest {
+  string client_version = 1;
+  string client_id = 2;
+  spotify.clienttoken.data.v0.ConnectivitySdkData connectivity_sdk_data = 3;
+}
+
+message ClientTokenResponse {
+  ClientTokenResponseType response_type = 1;
+  GrantedTokenResponse granted_token = 2;
+}
+
+message TokenDomain {
+  string domain = 1;
+}
+
+message GrantedTokenResponse {
+  string token = 1;
+  int32 expires_after_seconds = 2;
+  int32 refresh_after_seconds = 3;
+  repeated TokenDomain domains = 4;
+}
+
+enum ClientTokenRequestType {
+  REQUEST_UNKNOWN = 0;
+  REQUEST_CLIENT_DATA_REQUEST = 1;
+  REQUEST_CHALLENGE_ANSWERS_REQUEST = 2;
+}
+
+enum ClientTokenResponseType {
+  RESPONSE_UNKNOWN = 0;
+  RESPONSE_GRANTED_TOKEN_RESPONSE = 1;
+  RESPONSE_CHALLENGES_RESPONSE = 2;
+}

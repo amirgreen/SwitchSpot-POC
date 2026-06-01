@@ -1,0 +1,231 @@
+#include "graphics.hpp"
+extern "C"
+{
+    #include "spotifymgr.h"
+}
+#include <switch/display/native_window.h>
+#include "log.h"
+#include "hola_scenes/hola_scene_auth.hpp"
+#include "graphics.hpp"
+#include <SDL2/SDL_image.h>
+
+
+#define GFX_CHECK_FONT_LOAD(font) { \
+    if (font == NULL) \
+    { \
+        log_error("[GRAPHICS] Failed to load font " #font ": %s\n", TTF_GetError()); \
+        goto _fail_ttf; \
+    } \
+}
+
+static TTF_Font* gfx_try_open_font(const char* path, int size)
+{
+    TTF_Font* font = TTF_OpenFontIndex(path, size, 0);
+    if (font == NULL)
+        log_warn("[GRAPHICS] Optional font missing/unusable: %s (%s)\n", path, TTF_GetError());
+    return font;
+}
+
+SDL_Window* window = NULL;
+SDL_Renderer* renderer = NULL;
+
+int gfx_init()
+{
+    HolaFontPile* fonts = hola_get_font_pile_ref();
+
+    int image_flags = IMG_INIT_JPG | IMG_INIT_PNG | IMG_INIT_WEBP;
+    int image_result = 0;
+    
+    log_info("[GFX] Initializing...\n");
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0)
+    {
+        log_error("[GRAPHICS] Failed to initialize SDL: %s\n", SDL_GetError());
+        goto _fail;
+    }
+
+    window = SDL_CreateWindow("sdl2_gles2", 0, 0, 1920, 1080, 0);
+    if (!window)
+    {
+        log_error("[GRAPHICS] Failed to create window: %s\n", SDL_GetError());
+        goto _fail_sdl;
+    }
+
+    renderer = SDL_CreateRenderer(window, 0, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer)
+    {
+        log_error("[GRAPHICS] Failed to create renderer: %s\n", SDL_GetError());
+        goto _fail_sdl;
+    }
+
+    for (int i = 0; i < 2; i++)
+    {
+        if (SDL_JoystickOpen(i) == NULL)
+        {
+            log_error("[GRAPHICS] Failed to open joystick %d: %s\n", i, SDL_GetError());
+            goto _fail_sdl;
+        }
+    }
+
+    if (TTF_Init() < 0)
+    {
+        log_error("[GRAPHICS] Failed to initialize SDL_ttf: %s\n", TTF_GetError());
+        goto _fail_sdl;
+    }
+
+    // We need to initialize SDL_image after SDL_ttf, since SDL_ttf can load some image formats for colored font rendering, and initializing SDL_image first can cause SDL_ttf's image loading to break.
+    image_result = IMG_Init(image_flags);
+
+    if ((image_result & image_flags) == 0)
+    {
+        log_error("[GRAPHICS] Failed to initialize SDL_image: %s\n", IMG_GetError());
+        goto _fail_ttf;
+    }
+
+    log_info("[GFX] Loading fonts...\n");
+
+    fonts->sans_regular36 = TTF_OpenFontIndex("romfs:/fonts/Inter-Regular.ttf", 36, 0);
+    GFX_CHECK_FONT_LOAD(fonts->sans_regular36);
+    fonts->sans_bold36 = TTF_OpenFontIndex("romfs:/fonts/Inter-Bold.ttf", 36, 0);
+    GFX_CHECK_FONT_LOAD(fonts->sans_bold36);
+    fonts->sans_bold48 = TTF_OpenFontIndex("romfs:/fonts/Inter-Bold.ttf", 48, 0);
+    GFX_CHECK_FONT_LOAD(fonts->sans_bold48);
+
+    fonts->sans_hebrew_regular36 = gfx_try_open_font("romfs:/fonts/NotoSansHebrew-Regular.ttf", 36);
+    fonts->sans_hebrew_bold36 = gfx_try_open_font("romfs:/fonts/NotoSansHebrew-Bold.ttf", 36);
+    fonts->sans_hebrew_bold48 = gfx_try_open_font("romfs:/fonts/NotoSansHebrew-Bold.ttf", 48);
+
+    if (fonts->sans_hebrew_regular36 == NULL)
+        fonts->sans_hebrew_regular36 = fonts->sans_regular36;
+    if (fonts->sans_hebrew_bold36 == NULL)
+        fonts->sans_hebrew_bold36 = fonts->sans_bold36;
+    if (fonts->sans_hebrew_bold48 == NULL)
+        fonts->sans_hebrew_bold48 = fonts->sans_bold48;
+
+    log_info("[GRAPHICS] F20 Hebrew text: Switch renders through SDL_ttf. Add NotoSansHebrew-Regular.ttf and NotoSansHebrew-Bold.ttf under romfs:/fonts for Hebrew glyphs.\n");
+
+    int w, h;
+    SDL_GetWindowSize(window, &w, &h);
+
+    hola_set_scene(new HolaSceneAuth(
+        (HolaRect){
+            (HolaCoords){
+                HOLA_ANCHOR_TOP_LEFT,
+                0, 0
+            },
+            (HolaDimensions){
+                w, h
+            }
+        }
+    ));
+
+    log_info("[GFX] Done!\n");
+    return 0;
+
+_fail_ttf:
+    TTF_Quit();
+_fail_sdl:
+    SDL_Quit();
+_fail:
+    return -1;
+}
+
+int gfx_update()
+{
+    SDL_Event event;
+
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+            case SDL_JOYAXISMOTION:
+                // log_info("Joystick %d axis %d value: %d\n",
+                //         event.jaxis.which,
+                //         event.jaxis.axis, event.jaxis.value);
+                break;
+
+            case SDL_JOYBUTTONDOWN:
+                // log_info("Joystick %d button %d down\n",
+                //         event.jbutton.which, event.jbutton.button);
+                if (event.jbutton.which == 0 && event.jbutton.button == 10) {
+                    // (+) button down
+                    return 1;
+                }
+
+                if (event.jbutton.button == 1) {
+                    // B button: UI back/close drawer action.
+                    log_info("[GFX] F48 B button pressed; dispatching UI back action.\n");
+                    if (hola_interact((HolaInteraction){
+                        HOLA_INTERACTION_BUTTON,
+                        (HolaNormalCoord){ -1, -1 }
+                    }) < 0)
+                        return -1;
+                }
+                break;
+
+            case SDL_FINGERDOWN:
+                {
+                    int x = (int)(event.tfinger.x * 1920.0f), y = (int)(event.tfinger.y * 1080.0f);
+                    log_info("Finger down at x: %d y: %d\n", x, y);
+
+                    if (hola_interact((HolaInteraction){
+                        HOLA_INTERACTION_TOUCH,
+                        (HolaNormalCoord){ x, y }
+                    }) < 0)
+                        return -1;
+                    break;
+                }
+
+            case SDL_FINGERMOTION:
+                {
+                    int x = (int)(event.tfinger.x * 1920.0f), y = (int)(event.tfinger.y * 1080.0f);
+
+                    if (hola_interact((HolaInteraction){
+                        HOLA_INTERACTION_TOUCH_MOVE,
+                        (HolaNormalCoord){ x, y }
+                    }) < 0)
+                        return -1;
+                    break;
+                }
+
+            case SDL_FINGERUP:
+                {
+                    int x = (int)(event.tfinger.x * 1920.0f), y = (int)(event.tfinger.y * 1080.0f);
+
+                    if (hola_interact((HolaInteraction){
+                        HOLA_INTERACTION_TOUCH_UP,
+                        (HolaNormalCoord){ x, y }
+                    }) < 0)
+                        return -1;
+                    break;
+                }
+
+            default:
+                break;
+        }
+    }
+
+    if (hola_update(renderer) < 0)
+        return -1;
+
+    SDL_RenderPresent(renderer);
+
+    return 0;
+}
+
+// Cleans up all graphics resources. Should be called on exit.
+void gfx_clean()
+{
+    hola_clear_scene();
+
+    IMG_Quit();
+
+    if (TTF_WasInit())
+        TTF_Quit();
+
+    if (renderer != NULL)
+        SDL_DestroyRenderer(renderer);
+    
+    if (window != NULL)
+        SDL_DestroyWindow(window);
+    
+    SDL_Quit();
+}

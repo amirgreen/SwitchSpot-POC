@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package spotify.login5.v3;
+
+message ClientInfo {
+  string client_id = 1;
+  string device_id = 2;
+}
+
+message StoredCredential {
+  string username = 1;
+  bytes data = 2;
+}
+
+message ChallengeSolutions {
+  repeated ChallengeSolution solutions = 1;
+}
+
+message ChallengeSolution {
+}
+
+message Challenges {
+}
+
+message LoginRequest {
+  ClientInfo client_info = 1;
+  bytes login_context = 2;
+  ChallengeSolutions challenge_solutions = 3;
+
+  oneof login_method {
+    StoredCredential stored_credential = 100;
+  }
+}
+
+message LoginOk {
+  string username = 1;
+  string access_token = 2;
+  bytes stored_credential = 3;
+  int32 access_token_expires_in = 4;
+}
+
+message LoginResponse {
+  bytes login_context = 5;
+
+  oneof response {
+    LoginOk ok = 1;
+    LoginError error = 2;
+    Challenges challenges = 3;
+  }
+}
+
+enum LoginError {
+  UNKNOWN_ERROR = 0;
+  INVALID_CREDENTIALS = 1;
+  BAD_REQUEST = 2;
+  UNSUPPORTED_LOGIN_PROTOCOL = 3;
+  TIMEOUT = 4;
+  UNKNOWN_IDENTIFIER = 5;
+  TOO_MANY_ATTEMPTS = 6;
+  INVALID_PHONENUMBER = 7;
+  TRY_AGAIN_LATER = 8;
+}

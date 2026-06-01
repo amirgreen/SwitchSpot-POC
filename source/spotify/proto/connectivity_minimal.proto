@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package spotify.clienttoken.data.v0;
+
+message ConnectivitySdkData {
+  PlatformSpecificData platform_specific_data = 1;
+  string device_id = 2;
+}
+
+message PlatformSpecificData {
+  NativeDesktopLinuxData desktop_linux = 5;
+}
+
+message NativeDesktopLinuxData {
+  string system_name = 1;
+  string system_release = 2;
+  string system_version = 3;
+  string hardware = 4;
+}
